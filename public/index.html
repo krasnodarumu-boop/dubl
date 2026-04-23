@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Анализатор дубликатов протоколов</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .upload-area {
+            border: 2px dashed #cbd5e1;
+            border-radius: 16px;
+            padding: 40px;
+            text-align: center;
+            background: #f8fafc;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #f1f5f9;
+        }
+        
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        .btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin: 10px;
+        }
+        
+        .btn:hover {
+            background: #5a67d8;
+            transform: translateY(-2px);
+        }
+        
+        .btn:disabled {
+            background: #cbd5e1;
+            cursor: not-allowed;
+        }
+        
+        .btn-clear {
+            background: #ef4444;
+        }
+        
+        .btn-clear:hover {
+            background: #dc2626;
+        }
+        
+        .file-list {
+            margin: 20px 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .file-tag {
+            background: #e2e8f0;
+            padding: 8px 16px;
+            border-radius: 20px;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+        }
+        
+        .remove-file {
+            cursor: pointer;
+            color: #ef4444;
+            font-weight: bold;
+        }
+        
+        .stats {
+            background: #f1f5f9;
+            padding: 15px;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+        
+        .results {
+            margin-top: 30px;
+        }
+        
+        .duplicate-group {
+            background: #fff5f5;
+            border-left: 4px solid #ef4444;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 12px;
+        }
+        
+        .duplicate-header {
+            font-weight: bold;
+            color: #dc2626;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+        
+        .file-item {
+            background: white;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+        
+        .error-message {
+            background: #fee;
+            color: #c00;
+            padding: 12px;
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+        
+        .success-message {
+            background: #e6fffa;
+            color: #234e52;
+            padding: 12px;
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Анализатор дубликатов протоколов</h1>
+            <p>Загрузите до 20 Excel файлов для поиска дублирующихся номеров и дат протоколов</p>
+        </div>
+        
+        <div class="content">
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📁</div>
+                <p>Нажмите или перетащите файлы сюда</p>
+                <p style="font-size: 12px; color: #666; margin-top: 10px;">Поддерживаются: .xlsx, .xls, .csv (до 20 файлов, до 50MB каждый)</p>
+                <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv,.xlsm" class="file-input">
+                <button class="btn" onclick="document.getElementById('fileInput').click()">Выбрать файлы</button>
+            </div>
+            
+            <div id="fileList" class="file-list"></div>
+            
+            <div class="stats" id="stats">
+                📎 Выбрано файлов: 0 / 20
+            </div>
+            
+            <div style="text-align: center;">
+                <button class="btn" id="analyzeBtn" onclick="analyzeFiles()">🔍 Найти дубликаты</button>
+                <button class="btn btn-clear" onclick="clearAll()">🗑 Очистить всё</button>
+            </div>
+            
+            <div id="results" class="results"></div>
+        </div>
+    </div>
+    
+    <script>
+        let selectedFiles = [];
+        
+        const fileInput = document.getElementById('fileInput');
+        const fileListDiv = document.getElementById('fileList');
+        const statsDiv = document.getElementById('stats');
+        const resultsDiv = document.getElementById('results');
+        const uploadArea = document.getElementById('uploadArea');
+        
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#667eea';
+        });
+        
+        uploadArea.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#cbd5e1';
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.style.borderColor = '#cbd5e1';
+            const files = Array.from(e.dataTransfer.files);
+            addFiles(files);
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            addFiles(Array.from(e.target.files));
+            fileInput.value = '';
+        });
+        
+        function addFiles(files) {
+            const validFiles = files.filter(f => {
+                const ext = f.name.split('.').pop().toLowerCase();
+                return ['xlsx', 'xls', 'csv', 'xlsm'].includes(ext);
+            });
+            
+            if (selectedFiles.length + validFiles.length > 20) {
+                alert('Максимум 20 файлов!');
+                return;
+            }
+            
+            selectedFiles.push(...validFiles);
+            updateFileList();
+        }
+        
+        function removeFile(index) {
+            selectedFiles.splice(index, 1);
+            updateFileList();
+        }
+        
+        function updateFileList() {
+            fileListDiv.innerHTML = '';
+            selectedFiles.forEach((file, index) => {
+                const tag = document.createElement('div');
+                tag.className = 'file-tag';
+                tag.innerHTML = `
+                    📄 ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)
+                    <span class="remove-file" onclick="removeFile(${index})">✕</span>
+                `;
+                fileListDiv.appendChild(tag);
+            });
+            
+            statsDiv.innerHTML = `📎 Выбрано файлов: ${selectedFiles.length} / 20`;
+            
+            if (selectedFiles.length === 0) {
+                resultsDiv.innerHTML = '';
+            }
+        }
+        
+        async function analyzeFiles() {
+            if (selectedFiles.length === 0) {
+                alert('Пожалуйста, выберите файлы для анализа');
+                return;
+            }
+            
+            const formData = new FormData();
+            selectedFiles.forEach(file => {
+                formData.append('files', file);
+            });
+            
+            resultsDiv.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Анализ файлов... Это может занять несколько секунд</p>
+                </div>
+            `;
+            
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const text = await response.text();
+                    throw new Error(`Сервер вернул ошибку ${response.status}: ${text.substring(0, 200)}`);
+                }
+                
+                const result = await response.json();
+                
+                if (!result.success) {
+                    throw new Error(result.error || 'Ошибка при анализе');
+                }
+                
+                displayResults(result);
+                
+            } catch (error) {
+                console.error('Ошибка:', error);
+                resultsDiv.innerHTML = `
+                    <div class="error-message">
+                        ❌ Ошибка: ${error.message}
+                    </div>
+                `;
+            }
+        }
+        
+        function displayResults(result) {
+            let html = '';
+            
+            if (result.errors && result.errors.length > 0) {
+                html += '<div class="error-message"><strong>⚠️ Ошибки при обработке файлов:</strong><br>';
+                result.errors.forEach(err => {
+                    html += `• ${err.fileName}: ${err.error}<br>`;
+                });
+                html += '</div>';
+            }
+            
+            if (result.data.length === 0) {
+                html += '<div class="error-message">❌ Нет данных для анализа</div>';
+                resultsDiv.innerHTML = html;
+                return;
+            }
+            
+            const allEntries = [];
+            result.data.forEach(fileData => {
+                fileData.records.forEach(record => {
+                    allEntries.push({
+                        key: `${record.number}|||${record.date}`,
+                        fileName: fileData.fileName,
+                        number: record.number,
+                        date: record.date
+                    });
+                });
+            });
+            
+            const duplicatesMap = new Map();
+            allEntries.forEach(entry => {
+                if (!duplicatesMap.has(entry.key)) {
+                    duplicatesMap.set(entry.key, []);
+                }
+                duplicatesMap.get(entry.key).push(entry);
+            });
+            
+            const duplicateGroups = [];
+            for (let [key, entries] of duplicatesMap) {
+                if (entries.length > 1) {
+                    duplicateGroups.push({ key, entries });
+                }
+            }
+            
+            if (duplicateGroups.length === 0) {
+                html += `
+                    <div class="success-message">
+                        ✅ Отлично! Дубликатов не найдено. Все ${allEntries.length} записей уникальны.
+                    </div>
+                `;
+                resultsDiv.innerHTML = html;
+                return;
+            }
+            
+            html += `<div class="success-message">
+                        🔍 Найдено групп дубликатов: ${duplicateGroups.length}<br>
+                        📊 Всего записей с дублями: ${duplicateGroups.reduce((sum, g) => sum + g.entries.length, 0)}
+                    </div>`;
+            
+            duplicateGroups.forEach((group, idx) => {
+                const first = group.entries[0];
+                html += `
+                    <div class="duplicate-group">
+                        <div class="duplicate-header">
+                            ⚠️ Дубликат #${idx + 1}: ${escapeHtml(first.number)} | ${escapeHtml(first.date)}
+                        </div>
+                `;
+                
+                group.entries.forEach(entry => {
+                    html += `
+                        <div class="file-item">
+                            <div class="file-name">📄 ${escapeHtml(entry.fileName)}</div>
+                            <div>Номер протокола: ${escapeHtml(entry.number)}</div>
+                            <div>Дата протокола: ${escapeHtml(entry.date)}</div>
+                        </div>
+                    `;
+                });
+                
+                html += `</div>`;
+            });
+            
+            resultsDiv.innerHTML = html;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function clearAll() {
+            selectedFiles = [];
+            updateFileList();
+            resultsDiv.innerHTML = '';
+        }
+    </script>
+</body>
+</html>
